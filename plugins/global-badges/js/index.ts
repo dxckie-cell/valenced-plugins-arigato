@@ -38,12 +38,16 @@ let stillsTimer: ReturnType<typeof setTimeout> | undefined
 /** Stills finish close together, so profiles are redrawn once for all of them. */
 const lookupStill: StillLookup = (url, ready) => {
 	const known = stills.get(url)
-	if (known !== undefined) return known ?? undefined
+	if (known !== undefined) return known
 	if (makingStills.has(url)) return
 
 	makingStills.add(url)
 	stillsReady = ready
-	stillOf(url)
+	// A still that takes too long is given up on, so the badge isn't left hidden
+	Promise.race([
+		stillOf(url),
+		new Promise<null>(resolve => setTimeout(() => resolve(null), 15_000)),
+	])
 		.catch(() => null)
 		.then(path => {
 			stills.set(url, path)

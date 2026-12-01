@@ -92,10 +92,10 @@ export function parseBadges(value: unknown): Map<string, Badge[]> {
 }
 
 /**
- * Looks up the still of an animated image. Returns undefined until it is made,
- * and asks for it to be made, calling `ready` when there is one to show.
+ * Looks up the still of an animated image, asking for it to be made and calling `ready` when it is.
+ * Undefined while it is being made, and null if it couldn't be, which keeps the animated image.
  */
-export type StillLookup = (url: string, ready: () => void) => string | undefined
+export type StillLookup = (url: string, ready: () => void) => string | null | undefined
 
 export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 	let users = new Map<string, Badge[]>()
@@ -142,8 +142,8 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 			if (settings.animation === 'none' && AnimatedUrl.test(uri)) {
 				const still = stillOf(uri, notify)
 				// Shown once the still is made
-				if (!still) continue
-				uri = still
+				if (still === undefined) continue
+				if (still) uri = still
 			}
 			props.set(id, {
 				id,

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.os.Build
+import de.robv.android.xposed.XposedBridge
 import java.io.File
 import java.net.URL
 import java.nio.ByteBuffer
@@ -30,13 +31,15 @@ internal class Stills {
         if (file.length() > 0) return "file://${file.path}"
 
         return try {
-            val bytes = URL(url).openStream().use { it.readNBytes(MAX_BYTES) }
+            val bytes = URL(url).openStream().use { it.readBytes() }
+            if (bytes.size > MAX_BYTES) return null
             val bitmap = firstFrame(bytes) ?: return null
             // Written beside and renamed, so a half written file is never read
             val temp = File(file.path + ".tmp")
             temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             if (temp.renameTo(file)) "file://${file.path}" else null
-        } catch (_: Throwable) {
+        } catch (e: Throwable) {
+            XposedBridge.log("GlobalBadges: no still for $url: $e")
             null
         }
     }
