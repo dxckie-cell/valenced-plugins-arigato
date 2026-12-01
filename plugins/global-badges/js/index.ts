@@ -12,12 +12,13 @@ import {
 	isRecord,
 	parseBadges,
 } from './badges'
+import { stillOf } from './native'
 import SettingsComponent from './settings'
 import { setupBadgeViewer } from './viewer'
 import type { JsonStorage } from '@valenced/json-storage'
 import type { PluginApi } from '@valenced/plugins/types'
 import type { AnyObject } from '@valenced/utils/types'
-import type { Badge, Settings } from './badges'
+import type { Badge, Settings, StillLookup } from './badges'
 
 const RefreshInterval = 30 * 60 * 1000
 
@@ -27,6 +28,32 @@ let controller: AbortController | undefined
 let active = true
 let fetching = false
 let timeout: ReturnType<typeof setTimeout> | undefined
+
+/** Local paths of stills, or null for the ones that couldn't be made, which aren't tried again */
+const stills = new Map<string, string | null>()
+const makingStills = new Set<string>()
+let stillsReady: (() => void) | undefined
+let stillsTimer: ReturnType<typeof setTimeout> | undefined
+
+/** Stills finish close together, so profiles are redrawn once for all of them. */
+const lookupStill: StillLookup = (url, ready) => {
+	const known = stills.get(url)
+	if (known !== undefined) return known ?? undefined
+	if (makingStills.has(url)) return
+
+	makingStills.add(url)
+	stillsReady = ready
+	stillOf(url)
+		.catch(() => null)
+		.then(path => {
+			stills.set(url, path)
+			makingStills.delete(url)
+			stillsTimer ??= setTimeout(() => {
+				stillsTimer = undefined
+				if (active) stillsReady?.()
+			}, 100)
+		})
+}
 
 async function fetchBadges(
 	jsonStorage: JsonStorage<Settings>,
@@ -97,7 +124,7 @@ export default plugin<{ jsonStorage: Settings }>({
 			`${pluginStorageDirFor(plugin.manifest.id)}/cache.json`,
 		)
 
-		const store = createBadgeStore()
+		const store = createBadgeStore(lookupStill)
 		const profileProps = setupBadgeViewer(api, store)
 
 		const syncSettings = () => {

@@ -1,0 +1,56 @@
+package org.wolfies.globalbadges
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.os.Build
+import java.io.File
+import java.net.URL
+import java.nio.ByteBuffer
+import java.security.MessageDigest
+
+// Badges are drawn small, so a bigger still is only wasted memory
+private const val MAX_SIZE = 64
+private const val MAX_BYTES = 8 * 1024 * 1024
+
+/** First frames of images, saved as PNGs in the app's cache so they are only made once. */
+internal class Stills {
+    private val dir: File? = try {
+        val app = Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as Application
+        File(app.cacheDir, "global-badges-stills").apply { mkdirs() }
+    } catch (_: Throwable) {
+        null
+    }
+
+    /** `file://` URI of the still of [url], or null if it couldn't be made. Blocks while it downloads. */
+    fun still(url: String): String? {
+        val dir = dir ?: return null
+        val file = File(dir, MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
+        if (file.length() > 0) return "file://${file.path}"
+
+        return try {
+            val bytes = URL(url).openStream().use { it.readNBytes(MAX_BYTES) }
+            val bitmap = firstFrame(bytes) ?: return null
+            // Written beside and renamed, so a half written file is never read
+            val temp = File(file.path + ".tmp")
+            temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (temp.renameTo(file)) "file://${file.path}" else null
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun firstFrame(bytes: ByteArray): Bitmap? {
+        if (Build.VERSION.SDK_INT >= 28) {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
+                val scale = minOf(1f, MAX_SIZE.toFloat() / maxOf(info.size.width, info.size.height))
+                decoder.setTargetSize(
+                    (info.size.width * scale).toInt().coerceAtLeast(1),
+                    (info.size.height * scale).toInt().coerceAtLeast(1),
+                )
+            }
+        }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    }
+}

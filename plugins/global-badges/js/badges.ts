@@ -21,14 +21,9 @@ export const Providers = {
 export type ModStyle = 'none' | 'prefix' | 'suffix'
 export type Animation = 'all' | 'none'
 
+/** Badges that play as an animation, which are slow in bulk because the native image view draws every frame */
 const AnimatedUrl = /\.(gif|apng)(\?|#|$)|[?&]animated=true/i
 
-// Animated images play at full speed in a native image view, and a profile
-// full of them is slow. A still of the first frame, scaled to badge size, is
-// what a limited profile loads instead
-function stillUrl(url: string) {
-	return `https://wsrv.nl/?url=${encodeURIComponent(url)}&output=png&w=64`
-}
 
 export interface Settings {
 	left: boolean
@@ -59,7 +54,7 @@ export interface Badge {
 export interface BadgeProps {
 	id: string
 	source: { uri: string }
-	// The badge as published, animated. The badges screen shows this one
+	/** The badge as published, which animates. The badges screen shows this one */
 	original: string
 	label: string
 	userId: string
@@ -89,14 +84,20 @@ export function parseBadges(value: unknown): Map<string, Badge[]> {
 		if (!Array.isArray(badges)) continue
 		const valid = badges.filter(
 			(badge): badge is Badge =>
-				isBadge(badge) && badge.mod.toLowerCase() !== 'revenge',
+				isBadge(badge) && badge.mod.toLowerCase() !== 'valenced',
 		)
 		if (valid.length) users.set(userId, valid)
 	}
 	return users
 }
 
-export function createBadgeStore() {
+/**
+ * Looks up the still of an animated image. Returns undefined until it is made,
+ * and asks for it to be made, calling `ready` when there is one to show.
+ */
+export type StillLookup = (url: string, ready: () => void) => string | undefined
+
+export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 	let users = new Map<string, Badge[]>()
 	let settings = DefaultSettings
 	let version = 0
@@ -138,8 +139,12 @@ export function createBadgeStore() {
 						: badge.tooltip
 			const id = `gb-${userId}-${encodeURIComponent(`${badge.mod}:${badge.badge}`)}`
 			let uri = badge.badge
-			if (settings.animation === 'none' && AnimatedUrl.test(uri))
-				uri = stillUrl(uri)
+			if (settings.animation === 'none' && AnimatedUrl.test(uri)) {
+				const still = stillOf(uri, notify)
+				// Shown once the still is made
+				if (!still) continue
+				uri = still
+			}
 			props.set(id, {
 				id,
 				userId,
