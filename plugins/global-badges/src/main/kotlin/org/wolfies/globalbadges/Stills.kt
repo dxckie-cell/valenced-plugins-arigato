@@ -1,6 +1,5 @@
 package org.wolfies.globalbadges
 
-import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
@@ -17,12 +16,8 @@ private const val MAX_BYTES = 8 * 1024 * 1024
 
 /** First frames of images, saved as PNGs in the app's cache so they are only made once. */
 internal class Stills {
-    private val dir: File? = try {
-        val app = Class.forName("android.app.ActivityThread").getMethod("currentApplication").invoke(null) as Application
-        File(app.cacheDir, "global-badges-stills").apply { mkdirs() }
-    } catch (_: Throwable) {
-        null
-    }
+    // Android points the temp folder at the app's cache, and it needs no hidden APIs
+    private val dir: File? = System.getProperty("java.io.tmpdir")?.let { File(it, "global-badges-stills").apply { mkdirs() } }?.takeIf { it.isDirectory }
 
     /** `file://` URI of the still of [url], or `ERR:` and why it couldn't be made. Blocks while it downloads. */
     fun still(url: String): String {
