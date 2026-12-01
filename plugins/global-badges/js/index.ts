@@ -34,6 +34,8 @@ const stills = new Map<string, string | null>()
 const makingStills = new Set<string>()
 let stillsReady: (() => void) | undefined
 let stillsTimer: ReturnType<typeof setTimeout> | undefined
+let stillError: ((error: unknown) => void) | undefined
+let reportedStillError = false
 
 /** Stills finish close together, so profiles are redrawn once for all of them. */
 const lookupStill: StillLookup = (url, ready) => {
@@ -46,10 +48,16 @@ const lookupStill: StillLookup = (url, ready) => {
 	// A still that takes too long is given up on, so the badge isn't left hidden
 	Promise.race([
 		stillOf(url),
-		new Promise<null>(resolve => setTimeout(() => resolve(null), 15_000)),
+		new Promise<string>(resolve => setTimeout(() => resolve('ERR:timed out'), 15_000)),
 	])
-		.catch(() => null)
-		.then(path => {
+		.catch(error => `ERR:${error}`)
+		.then(result => {
+			const path = result?.startsWith('file://') ? result : null
+			// Once, as every badge fails the same way
+			if (!path && !reportedStillError) {
+				reportedStillError = true
+				stillError?.(new Error(`Couldn't make a still: ${result}`))
+			}
 			stills.set(url, path)
 			makingStills.delete(url)
 			stillsTimer ??= setTimeout(() => {
@@ -118,6 +126,8 @@ export default plugin<{ jsonStorage: Settings }>({
 	jsonStorage: { load: true, default: DefaultSettings },
 	start(api) {
 		const { cleanup, jsonStorage, plugin } = api
+		stillError = error => plugin.reportError(error)
+		reportedStillError = false
 		active = true
 		if (plugin.startedLate) {
 			plugin.requireReload()

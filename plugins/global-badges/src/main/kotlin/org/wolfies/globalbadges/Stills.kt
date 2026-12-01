@@ -24,23 +24,23 @@ internal class Stills {
         null
     }
 
-    /** `file://` URI of the still of [url], or null if it couldn't be made. Blocks while it downloads. */
-    fun still(url: String): String? {
-        val dir = dir ?: return null
+    /** `file://` URI of the still of [url], or `ERR:` and why it couldn't be made. Blocks while it downloads. */
+    fun still(url: String): String {
+        val dir = dir ?: return "ERR:no cache folder"
         val file = File(dir, MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
         if (file.length() > 0) return "file://${file.path}"
 
         return try {
             val bytes = URL(url).openStream().use { it.readBytes() }
-            if (bytes.size > MAX_BYTES) return null
-            val bitmap = firstFrame(bytes) ?: return null
+            if (bytes.size > MAX_BYTES) return "ERR:image is too big"
+            val bitmap = firstFrame(bytes) ?: return "ERR:image couldn't be decoded"
             // Written beside and renamed, so a half written file is never read
             val temp = File(file.path + ".tmp")
             temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            if (temp.renameTo(file)) "file://${file.path}" else null
+            if (temp.renameTo(file)) "file://${file.path}" else "ERR:couldn't save the still"
         } catch (e: Throwable) {
             XposedBridge.log("GlobalBadges: no still for $url: $e")
-            null
+            "ERR:$e"
         }
     }
 
