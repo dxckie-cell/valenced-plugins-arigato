@@ -17,11 +17,19 @@ private const val MAX_BYTES = 8 * 1024 * 1024
 /** First frames of images, saved as PNGs in the app's cache so they are only made once. */
 internal class Stills {
     // Android points the temp folder at the app's cache, and it needs no hidden APIs
-    private val dir: File? = System.getProperty("java.io.tmpdir")?.let { File(it, "global-badges-stills").apply { mkdirs() } }?.takeIf { it.isDirectory }
+    private val candidates = listOfNotNull(
+        System.getProperty("java.io.tmpdir"),
+        "/data/user/0/app.valenced/cache",
+        "/data/data/app.valenced/cache",
+    )
+
+    private val dir: File? = candidates
+        .map { File(it, "global-badges-stills") }
+        .firstOrNull { (it.isDirectory || it.mkdirs()) && it.canWrite() }
 
     /** `file://` URI of the still of [url], or `ERR:` and why it couldn't be made. Blocks while it downloads. */
     fun still(url: String): String {
-        val dir = dir ?: return "ERR:no cache folder"
+        val dir = dir ?: return "ERR:no cache folder (tried $candidates)"
         val file = File(dir, MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
         if (file.length() > 0) return "file://${file.path}"
 
