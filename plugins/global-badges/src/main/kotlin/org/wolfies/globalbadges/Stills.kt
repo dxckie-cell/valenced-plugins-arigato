@@ -27,10 +27,19 @@ internal class Stills {
         .map { File(it, "global-badges-stills") }
         .firstOrNull { (it.isDirectory || it.mkdirs()) && it.canWrite() }
 
+    private fun fileFor(dir: File, url: String) =
+        File(dir, MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
+
+    /** `file://` URI of the still of [url] if it was made before, without downloading anything. */
+    fun cached(url: String): String? {
+        val file = fileFor(dir ?: return null, url)
+        return if (file.length() > 0) "file://${file.path}" else null
+    }
+
     /** `file://` URI of the still of [url], or `ERR:` and why it couldn't be made. Blocks while it downloads. */
     fun still(url: String): String {
         val dir = dir ?: return "ERR:no cache folder (tried $candidates)"
-        val file = File(dir, MessageDigest.getInstance("SHA-1").digest(url.toByteArray()).joinToString("") { "%02x".format(it) } + ".png")
+        val file = fileFor(dir, url)
         if (file.length() > 0) return "file://${file.path}"
 
         return try {

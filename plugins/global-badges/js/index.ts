@@ -12,7 +12,7 @@ import {
 	isRecord,
 	parseBadges,
 } from './badges'
-import { stillOf } from './native'
+import { cachedStillOf, stillOf } from './native'
 import SettingsComponent from './settings'
 import { setupBadgeViewer } from './viewer'
 import type { JsonStorage } from '@valenced/json-storage'
@@ -42,6 +42,15 @@ const lookupStill: StillLookup = (url, ready) => {
 	const known = stills.get(url)
 	if (known !== undefined) return known
 	if (makingStills.has(url)) return
+
+	// Made on an earlier launch, so there is nothing to wait for
+	try {
+		const cached = cachedStillOf(url)
+		if (cached) {
+			stills.set(url, cached)
+			return cached
+		}
+	} catch {}
 
 	makingStills.add(url)
 	stillsReady = ready

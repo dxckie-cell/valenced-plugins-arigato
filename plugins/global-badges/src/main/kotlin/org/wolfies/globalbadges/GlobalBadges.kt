@@ -14,6 +14,11 @@ val globalBadges = plugin {
     start {
         stills = Stills()
 
+        registerNativeMethod("wolfie.global-badges.cached") { args ->
+            val url by args.asDelegate().string()
+            stills?.cached(url)
+        }
+
         registerNativeMethod("wolfie.global-badges.still") { args ->
             val url by args.asDelegate().string()
             stills?.still(url)
