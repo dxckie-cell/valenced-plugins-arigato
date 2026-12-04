@@ -148,6 +148,7 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 		const badges = []
 		let seen = 0
 		let held = false
+		let pending = false
 		for (const badge of users.get(userId) ?? []) {
 			const provider = Object.entries(Providers).find(
 				([key]) => key === badge.mod,
@@ -168,8 +169,11 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 			let uri = badge.badge
 			if (settings.animation === 'none' && AnimatedUrl.test(uri)) {
 				const still = stillOf(uri, notify)
-				// Shown once the still is made
-				if (still === undefined) continue
+				// Hold the whole row until every still is made, so it appears once and doesn't pop in badge by badge
+				if (still === undefined) {
+					pending = true
+					continue
+				}
 				if (still) uri = still
 			}
 			props.set(id, {
@@ -191,7 +195,7 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 				iconSrc: uri,
 			})
 		}
-		if (!badges.length)
+		if (pending || !badges.length)
 			return {
 				badges: native.length === original.length ? original : native,
 				held,
