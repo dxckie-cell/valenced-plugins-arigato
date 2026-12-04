@@ -149,6 +149,7 @@ export default plugin<{ jsonStorage: Settings }>({
 
 		const store = createBadgeStore(lookupStill)
 		const profileProps = setupBadgeViewer(api, store)
+		cleanup(store.dispose)
 
 		const syncSettings = () => {
 			const value = jsonStorage.cache
@@ -196,7 +197,7 @@ export default plugin<{ jsonStorage: Settings }>({
 							const result = Reflect.apply(original, this, args)
 							const user = args[0]
 							return user?.userId && Array.isArray(result)
-								? store.addBadges(result, user.userId)
+								? store.addBadges(result, user.userId, true)
 								: result
 						}),
 					)

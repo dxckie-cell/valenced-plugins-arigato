@@ -21,6 +21,15 @@ export const Providers = {
 export type ModStyle = 'none' | 'prefix' | 'suffix'
 export type Animation = 'all' | 'none'
 
+/**
+ * Animated badges are drawn frame by frame, so mounting dozens at once makes a profile hitch.
+ * They are shown in batches instead, and static badges are never held back.
+ */
+const BatchSize = 6
+const BatchDelay = 120
+/** A profile opened again after this long starts from the first batch */
+const BatchIdle = 3000
+
 /** Badges that play as an animation, which are slow in bulk because the native image view draws every frame */
 const AnimatedUrl = /\.(gif|apng)(\?|#|$)|[?&]animated=true/i
 
@@ -105,15 +114,32 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 	const props = new Map<string, BadgeProps>()
 	// A profile asks for the same user's badges on every render
 	const results = new Map<string, unknown[]>()
+	// How many animated badges each profile shows so far
+	const revealed = new Map<string, { count: number; seen: number }>()
+	const timers = new Set<ReturnType<typeof setTimeout>>()
 
-	function notify() {
-		props.clear()
-		results.clear()
+	function emit() {
 		version++
 		for (const listener of listeners) listener()
 	}
 
-	function build(original: unknown[], userId: string) {
+	function notify() {
+		props.clear()
+		results.clear()
+		revealed.clear()
+		emit()
+	}
+
+	function showMore() {
+		const timer = setTimeout(() => {
+			timers.delete(timer)
+			for (const state of revealed.values()) state.count += BatchSize
+			emit()
+		}, BatchDelay)
+		timers.add(timer)
+	}
+
+	function build(original: unknown[], userId: string, animated: number) {
 		const native = original.filter(
 			badge =>
 				!isRecord(badge) ||
@@ -121,6 +147,8 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 				!badge.id.startsWith('gb-'),
 		)
 		const badges = []
+		let seen = 0
+		let held = false
 		for (const badge of users.get(userId) ?? []) {
 			const provider = Object.entries(Providers).find(
 				([key]) => key === badge.mod,
@@ -152,6 +180,11 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 				original: badge.badge,
 				label,
 			})
+			// Stills are cheap, so only animated images are held back
+			if (uri === badge.badge && AnimatedUrl.test(uri) && seen++ >= animated) {
+				held = true
+				continue
+			}
 			badges.push({
 				id,
 				description: label,
@@ -160,11 +193,15 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 			})
 		}
 		if (!badges.length)
-			return native.length === original.length ? original : native
-		return orderBadges(
+			return {
+				badges: native.length === original.length ? original : native,
+				held,
+			}
+		const list = orderBadges(
 			settings.left ? [...badges, ...native] : [...native, ...badges],
 			settings.badgeOrder[userId] ?? [],
 		)
+		return { badges: list, held }
 	}
 
 	return {
@@ -182,16 +219,33 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 			notify()
 		},
 		getProps: (id: string) => props.get(id),
-		addBadges(original: unknown[], userId: string) {
+		/** `staggered` shows animated badges in batches, for the profile, and the rest of the plugin gets them all */
+		addBadges(original: unknown[], userId: string, staggered = false) {
 			const key = original
 				.map(badge => (isRecord(badge) ? String(badge.id) : ''))
 				.join()
-			const cacheKey = `${userId}|${key}`
+			let animated = Infinity
+			if (staggered) {
+				const now = Date.now()
+				let state = revealed.get(userId)
+				if (!state || now - state.seen > BatchIdle) {
+					state = { count: BatchSize, seen: now }
+					revealed.set(userId, state)
+				}
+				state.seen = now
+				animated = state.count
+			}
+			const cacheKey = `${userId}|${animated}|${key}`
 			const known = results.get(cacheKey)
 			if (known) return known
-			const badges = build(original, userId)
+			const { badges, held } = build(original, userId, animated)
 			results.set(cacheKey, badges)
+			if (held && !timers.size) showMore()
 			return badges
+		},
+		dispose: () => {
+			for (const timer of timers) clearTimeout(timer)
+			timers.clear()
 		},
 	}
 }
