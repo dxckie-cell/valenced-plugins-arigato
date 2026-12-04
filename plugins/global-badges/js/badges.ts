@@ -126,7 +126,6 @@ export function createBadgeStore(stillOf: StillLookup = () => undefined) {
 	function notify() {
 		props.clear()
 		results.clear()
-		revealed.clear()
 		emit()
 	}
 
