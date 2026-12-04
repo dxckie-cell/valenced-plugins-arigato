@@ -163,7 +163,7 @@
       ],
       "icon": "AwardIcon",
       "channels": {
-        "latest": "1.5.0"
+        "latest": "1.5.1"
       },
       "versions": {
         "1.1.0": {
@@ -326,6 +326,19 @@
           "url": "https://dxckie-cell.github.io/valenced-plugins-arigato/pool/wolfie.global-badges@1.5.0.zip",
           "sha256": "4e3dec4541f3363b34fb160cf3fcc1fc32d3ec40dee5b6036cd1c45fe1c172b3",
           "size": 12310,
+          "dependencies": {
+            "valenced.api": {
+              "version": ">=1 <2"
+            },
+            "discord": {
+              "version": ">=351.1"
+            }
+          }
+        },
+        "1.5.1": {
+          "url": "https://dxckie-cell.github.io/valenced-plugins-arigato/pool/wolfie.global-badges@1.5.1.zip",
+          "sha256": "54867910c20f25d3f44b59386fae448a9a33e0ccc8895a497fac35325c4244f8",
+          "size": 12308,
           "dependencies": {
             "valenced.api": {
               "version": ">=1 <2"
